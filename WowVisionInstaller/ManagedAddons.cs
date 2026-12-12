@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -66,6 +67,16 @@ namespace WowVisionInstaller
         /// "{name}" is the tag without <see cref="TagPrefix"/>.
         /// </summary>
         public string AssetTemplate;
+
+        /// <summary>
+        /// Set for a repo whose releases carry the packager's release.json beside
+        /// ONE zip: the zip is then the one that file names, when its name matches
+        /// this regex, and <see cref="AssetTemplate"/> is only what is used when
+        /// the file cannot be read. A project renames its zip now and then
+        /// (DBM-Vanilla_SoD became DBM-Vanilla_Forever on 2026-12-10), and a
+        /// guessed name is a 404 from that day on. Null = the template alone.
+        /// </summary>
+        public string AssetPattern;
 
         /// <summary>
         /// Set for a repo whose release tags carry a path prefix, e.g. Questie's
@@ -145,6 +156,13 @@ namespace WowVisionInstaller
             { Config.ForeverFlavor, Config.AnniversaryFlavor, Config.EraFlavor, Config.MistsFlavor };
         private static readonly string[] ClassicTrio =
             { Config.ForeverFlavor, Config.AnniversaryFlavor, Config.EraFlavor };
+
+        /// <summary>
+        /// Any zip of a Deadly Boss Mods release. Each of their repos publishes
+        /// one zip per release, and what is in it is checked against the
+        /// package's folders before anything is installed.
+        /// </summary>
+        private const string DbmZip = @"^DBM-[A-Za-z0-9_.\-]+\.zip$";
 
         public static readonly List<ManagedEntry> Entries = new List<ManagedEntry>
         {
@@ -234,9 +252,9 @@ namespace WowVisionInstaller
                         // newest of the three files is taken. The older name stays
                         // accepted.
                         CurseFilePattern = @"^AtlasLoot(?:Classic-Continued|Continued-(?:ERA|Anniversary|Forever))_(\d+)\.zip$",
-                        PinVersion = "13067",
-                        PinUrl = "https://edge.forgecdn.net/files/10106/682/AtlasLootContinued-Forever_13067.zip",
-                        PinSha256 = "a000675f22ce0176e395bcdc043bead857d3ea5ff8ed8124547ef3d7076bf27f",
+                        PinVersion = "13089",
+                        PinUrl = "https://edge.forgecdn.net/files/10210/317/AtlasLootContinued-Forever_13089.zip",
+                        PinSha256 = "76310b46371f97374e4e9cb79ea6cd016c51c95af2d0b9963cfc6001944e4600",
                     },
                 },
             },
@@ -255,9 +273,12 @@ namespace WowVisionInstaller
                         RootPrefix = "Details",
                         CurseProjectId = 61284,
                         CurseFilePattern = @"^Details-Details\.(\d[\d.]*)\.zip$",
-                        PinVersion = "20261207.15467.172",
-                        PinUrl = "https://edge.forgecdn.net/files/10121/27/Details-Details.20261207.15467.172.zip",
-                        PinSha256 = "e161d3cf3296c11387c27cd2257b906cb257be8308c81574f620490200700bf9",
+                        // 20261206 to 20261208 raise an error on WoW Forever at every
+                        // login (Details_RaidCheck asks for LibOpenRaid, which is not
+                        // there on that client); 20261210 leaves the plugin out there.
+                        PinVersion = "20261210.15472.172",
+                        PinUrl = "https://edge.forgecdn.net/files/10187/926/Details-Details.20261210.15472.172.zip",
+                        PinSha256 = "2196197369b014884a46eec9f672bfa59866df366662007147ed9a6c0eb2cff3",
                     },
                 },
             },
@@ -334,6 +355,7 @@ namespace WowVisionInstaller
                         RequiredRoots = new[] { "DBM-Core", "DBM-GUI", "DBM-StatusBarTimers" },
                         RootPrefix = "DBM-",
                         GitHubRepo = "DeadlyBossMods/DeadlyBossMods", AssetTemplate = "DBM-Core-{tag}.zip",
+                        AssetPattern = DbmZip,
                         PinVersion = "12.1.23",
                         PinUrl = "https://github.com/DeadlyBossMods/DeadlyBossMods/releases/download/12.1.23/DBM-Core-12.1.23.zip",
                         PinSha256 = "7b78bad217c9067bcc962c107758ad4ee3972a8654e17fccae8041a436503326",
@@ -344,20 +366,25 @@ namespace WowVisionInstaller
                         Key = "DBMRaidsBC", RequiredRoots = new[] { "DBM-Raids-BC" }, RootPrefix = "DBM-",
                         Products = new[] { Config.AnniversaryFlavor },
                         GitHubRepo = "DeadlyBossMods/DBM-BurningCrusade", AssetTemplate = "DBM-Raids-BC-{tag}.zip",
+                        AssetPattern = DbmZip,
                         PinVersion = "r22",
                         PinUrl = "https://github.com/DeadlyBossMods/DBM-BurningCrusade/releases/download/r22/DBM-Raids-BC-r22.zip",
                         PinSha256 = "70827fde1bd5ab6f63e7635590c52ae2866052ad9aff5f1095b8bb9c5a8979d3",
                     },
                     new ManagedPackage
                     {
-                        // Vanilla/SoD raid mods - the Era counterpart of Raids-BC.
-                        // WoW Forever's raids are the vanilla ones (its TOC lists 16001).
+                        // Vanilla raid mods - the Era counterpart of Raids-BC.
+                        // WoW Forever's raids are the vanilla ones (its TOC lists
+                        // 16001). Since r838 (2026-12-10) the zip is named
+                        // DBM-Vanilla_Forever (DBM-Vanilla_SoD before) and carries
+                        // DBM-Raids-Forever beside DBM-Raids-Vanilla and DBM-Azeroth.
                         Key = "DBMRaidsVanilla", RequiredRoots = new[] { "DBM-Raids-Vanilla" }, RootPrefix = "DBM-",
                         Products = new[] { Config.EraFlavor, Config.ForeverFlavor },
-                        GitHubRepo = "DeadlyBossMods/DBM-Vanilla", AssetTemplate = "DBM-Vanilla_SoD-{tag}.zip",
-                        PinVersion = "r835",
-                        PinUrl = "https://github.com/DeadlyBossMods/DBM-Vanilla/releases/download/r835/DBM-Vanilla_SoD-r835.zip",
-                        PinSha256 = "a20cbdd7f7ebfbad09bb549750deb8d5fe7fe826ac49b3c60318238febb38358",
+                        GitHubRepo = "DeadlyBossMods/DBM-Vanilla", AssetTemplate = "DBM-Vanilla_Forever-{tag}.zip",
+                        AssetPattern = DbmZip,
+                        PinVersion = "r840",
+                        PinUrl = "https://github.com/DeadlyBossMods/DBM-Vanilla/releases/download/r840/DBM-Vanilla_Forever-r840.zip",
+                        PinSha256 = "328df2a047504af54790620689701a0f64e3f403e51be8b8439344c071c9032c",
                     },
                     new ManagedPackage
                     {
@@ -366,6 +393,7 @@ namespace WowVisionInstaller
                         Key = "DBMRaidsMoP", RequiredRoots = new[] { "DBM-Raids-MoP" }, RootPrefix = "DBM-",
                         Products = new[] { Config.MistsFlavor },
                         GitHubRepo = "DeadlyBossMods/DBM-MoP", AssetTemplate = "DBM-Raids-MoP-{tag}.zip",
+                        AssetPattern = DbmZip,
                         PinVersion = "r192",
                         PinUrl = "https://github.com/DeadlyBossMods/DBM-MoP/releases/download/r192/DBM-Raids-MoP-r192.zip",
                         PinSha256 = "954db157e6b96a3e18fc8b7873ce2d4acf8e75b1cf1cbd799dba37daaa5128bd",
@@ -375,6 +403,7 @@ namespace WowVisionInstaller
                         // One zip carries the dungeon folders of every era.
                         Key = "DBMDungeons", RequiredRoots = new[] { "DBM-Party-BC", "DBM-Party-Vanilla" }, RootPrefix = "DBM-",
                         GitHubRepo = "DeadlyBossMods/DBM-Dungeons", AssetTemplate = "DBM-Dungeons-{tag}.zip",
+                        AssetPattern = DbmZip,
                         PinVersion = "r272",
                         PinUrl = "https://github.com/DeadlyBossMods/DBM-Dungeons/releases/download/r272/DBM-Dungeons-r272.zip",
                         PinSha256 = "a9470ebd94b01ccacea2fd0c3354425bc819c941746ea20550c574003bb17bd3",
@@ -420,9 +449,9 @@ namespace WowVisionInstaller
                         Key = "CurseBugGrabber", RequiredRoots = new[] { "!BugGrabber" },
                         CurseProjectId = 13344,
                         CurseFilePattern = @"^!BugGrabber-v(\d[\d.]*)\.zip$",
-                        PinVersion = "12.1.3",
-                        PinUrl = "https://edge.forgecdn.net/files/10034/717/%21BugGrabber-v12.1.3.zip",
-                        PinSha256 = "a5634b6f114dde86db6dbdccc1571abdff7a9d1463c8a170e90060a705b7eed5",
+                        PinVersion = "12.1.4",
+                        PinUrl = "https://edge.forgecdn.net/files/10148/942/%21BugGrabber-v12.1.4.zip",
+                        PinSha256 = "fc1ecfa9a7a132d5d9df283fc021ebefe793dc3e15bf40910e6b0577e8dbc3c7",
                     },
                 },
             },
@@ -469,6 +498,20 @@ namespace WowVisionInstaller
                         string name = p.TagPrefix != null && tag.StartsWith(p.TagPrefix, StringComparison.Ordinal)
                             ? tag.Substring(p.TagPrefix.Length) : tag;
                         string asset = p.AssetTemplate.Replace("{tag}", tag).Replace("{name}", name);
+                        if (p.AssetPattern != null)
+                        {
+                            string json = await github.DownloadTextAsync(
+                                GitHubClient.BuildDownloadUrl(p.GitHubRepo, tag, "release.json"),
+                                TimeSpan.FromSeconds(15));
+                            string named = ReleaseAssetName(json, p.AssetPattern);
+                            if (named == null)
+                                Logger.Warning($"{p.Key}: release.json of {tag} names no zip; using {asset}.");
+                            else if (!string.Equals(named, asset, StringComparison.Ordinal))
+                            {
+                                Logger.Info($"{p.Key}: release {tag} names its zip {named} (expected {asset}).");
+                                asset = named;
+                            }
+                        }
                         var r = new ResolvedManagedPackage
                         {
                             Package = p, Version = tag, Sha256 = null,
@@ -489,6 +532,23 @@ namespace WowVisionInstaller
                     if (r.LookupFailedSource != null)
                         Logger.Warning($"{r.Package.Key}: newest release not found on {r.LookupFailedSource}; " +
                                        $"using the built-in version {r.Version}.");
+        }
+
+        /// <summary>
+        /// The zip a release's release.json names, or null: the first "filename"
+        /// in it that matches <paramref name="assetPattern"/>. The packager
+        /// writes that file beside every zip it uploads:
+        ///   {"releases":[{"name":"DBM - Core","version":"12.1.27","filename":"DBM-Core-12.1.27.zip",…}]}
+        /// Nothing, an error page or a name the pattern does not allow gives null,
+        /// and the caller keeps the name it would have guessed.
+        /// </summary>
+        public static string ReleaseAssetName(string json, string assetPattern)
+        {
+            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(assetPattern)) return null;
+            var allowed = new Regex(assetPattern, RegexOptions.CultureInvariant);
+            foreach (Match m in Regex.Matches(json, "\"filename\"\\s*:\\s*\"([^\"\\\\]+)\""))
+                if (allowed.IsMatch(m.Groups[1].Value)) return m.Groups[1].Value;
+            return null;
         }
 
         /// <summary>

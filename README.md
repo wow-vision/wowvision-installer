@@ -167,6 +167,13 @@ follows.
   program, so for them the pins are the only updates, and for everyone else
   one failed lookup must not put an older file over a newer one. Refresh the
   CurseForge pins with each release for that reason.
+- The name of a GitHub zip is built from the release tag
+  (`ManagedPackage.AssetTemplate`). For Deadly Boss Mods it is read from the
+  `release.json` the packager puts beside the zip instead (since 1.10,
+  `AssetPattern`), and the built name is only used when that file cannot be
+  read: DBM-Vanilla renamed its zip on 2026-12-10 (`DBM-Vanilla_SoD` to
+  `DBM-Vanilla_Forever`), which made the built name a 404 and the vanilla raid
+  mods fail on WoW Forever and Classic Era.
 
 ## Rules worth knowing
 

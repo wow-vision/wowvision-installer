@@ -912,6 +912,39 @@ namespace WowVisionInstaller
                           m.Success && m.Groups[1].Value == p.PinVersion);
                 }
 
+            Console.WriteLine("=== cursetest: a release names its own zip ===");
+            var dbmVanilla = ManagedAddons.Entries.Find(e => e.PrefKey == "ManageDBM").Packages
+                                          .First(p => p.Key == "DBMRaidsVanilla");
+            // release.json of DBM-Vanilla r840 and r837, cut down: the zip was
+            // renamed between them.
+            string r840 = "{\"releases\":[{\"name\":\"DBM - Vanilla and Forever\",\"version\":\"r840\"," +
+                          "\"filename\":\"DBM-Vanilla_Forever-r840.zip\",\"nolib\":false,\"metadata\":[]}]}";
+            string r837 = "{\"releases\":[{\"name\":\"DBM - Vanilla\",\"version\":\"r837\"," +
+                          "\"filename\":\"DBM-Vanilla_SoD-r837.zip\",\"nolib\":false,\"metadata\":[]}]}";
+            Check("the new name is read",
+                  ManagedAddons.ReleaseAssetName(r840, dbmVanilla.AssetPattern) == "DBM-Vanilla_Forever-r840.zip");
+            Check("the old name is read",
+                  ManagedAddons.ReleaseAssetName(r837, dbmVanilla.AssetPattern) == "DBM-Vanilla_SoD-r837.zip");
+            Check("a name with a path in it is passed over",
+                  ManagedAddons.ReleaseAssetName("{\"releases\":[{\"filename\":\"../DBM-x.zip\"}]}", dbmVanilla.AssetPattern) == null &&
+                  ManagedAddons.ReleaseAssetName("{\"releases\":[{\"filename\":\"DBM-a/b.zip\"}]}", dbmVanilla.AssetPattern) == null);
+            Check("another addon's zip is passed over, the right one after it is taken",
+                  ManagedAddons.ReleaseAssetName("{\"releases\":[{\"filename\":\"Other-1.zip\"},{\"filename\":\"DBM-Core-1.zip\"}]}",
+                                                 dbmVanilla.AssetPattern) == "DBM-Core-1.zip");
+            Check("an error page, nothing, no pattern: no name",
+                  ManagedAddons.ReleaseAssetName("<html>Not Found</html>", dbmVanilla.AssetPattern) == null &&
+                  ManagedAddons.ReleaseAssetName(null, dbmVanilla.AssetPattern) == null &&
+                  ManagedAddons.ReleaseAssetName(r840, null) == null);
+            foreach (var entry in ManagedAddons.Entries)
+                foreach (var p in entry.Packages)
+                {
+                    if (p.AssetPattern == null) continue;
+                    string guessed = p.AssetTemplate.Replace("{tag}", p.PinVersion).Replace("{name}", p.PinVersion);
+                    string pinFile = Uri.UnescapeDataString(p.PinUrl.Substring(p.PinUrl.LastIndexOf('/') + 1));
+                    Check($"{p.Key}: its guessed name {guessed} is its pin's file and passes its pattern",
+                          guessed == pinFile && Regex.IsMatch(guessed, p.AssetPattern));
+                }
+
             Console.WriteLine("=== cursetest: a failed lookup is said to the player ===");
             var lang = Loc.Current;
             Loc.Set(Lang.En);
